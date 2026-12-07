@@ -1,4 +1,4 @@
-name: NSH distribution
+name: NSH · Release nightly or stable
 
 on:
   schedule:
