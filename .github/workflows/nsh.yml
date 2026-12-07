@@ -156,7 +156,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           repository: longbridge/nsh
-          token: ${{ secrets.NSH_RELEASE_TOKEN }}
+          token: ${{ secrets.LONGBRIDGE_RELEASE_TOKEN }}
           tag_name: ${{ env.TAG }}
           name: nsh ${{ env.TAG }}
           draft: true
@@ -192,7 +192,7 @@ jobs:
 
       - name: Publish the nightly
         env:
-          GH_TOKEN: ${{ secrets.NSH_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ secrets.LONGBRIDGE_RELEASE_TOKEN }}
           SHA: ${{ needs.plan.outputs.ref }}
         run: |
           short="${SHA:0:7}"

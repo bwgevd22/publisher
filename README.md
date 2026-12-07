@@ -28,6 +28,6 @@ For a manual release or retry, select the workflow under Actions here and enter 
 
 ## Credentials and cutover
 
-Set `CARGO_REGISTRY_TOKEN` here with publish access to the listed packages. Set `NSH_RELEASE_TOKEN` here with Contents write access to longbridge/nsh for draft releases, nightly tags and assets. The source repositories use `PUBLISHER_DISPATCH_TOKEN` with Actions write access to this repository to dispatch workflows on main. Direct dispatch here uses the operator's GitHub access.
+Set `CARGO_REGISTRY_TOKEN` here with publish access to the listed packages. Set `LONGBRIDGE_RELEASE_TOKEN` here with Contents write access to longbridge/nsh for draft releases, nightly tags and assets. The source repositories use `PUBLISHER_DISPATCH_TOKEN` with Actions write access to this repository to dispatch workflows on main. Direct dispatch here uses the operator's GitHub access.
 
 Configure these secrets, merge the publisher workflows, then merge the source forwarding workflows before creating the next tag. Coordinate the scheduled jobs so only one repository runs each nightly or snapshot publication during cutover.
