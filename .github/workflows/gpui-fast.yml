@@ -1,0 +1,186 @@
+name: GPUI Fast crates
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (first release: v0.1.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Validate without uploading to crates.io'
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+# Bash on every runner, Windows included: the self-hosted Rust setup adds
+# cargo to PATH in bash's form, and a multi-line step fails on any command.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: gpui-fast-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps: &validate
+      - uses: actions/checkout@v4
+        with:
+          repository: longbridge/gpui-fast
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: Require a tag on main
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          git check-ref-format "refs/tags/$RELEASE_TAG"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          git merge-base --is-ancestor HEAD origin/main
+
+      - name: Check upstream constraints
+        if: runner.os == 'Linux'
+        run: python3 script/check-upstream
+
+      - uses: oven-sh/setup-bun@v2
+        if: runner.os != 'Windows' || runner.environment == 'github-hosted'
+        with:
+          bun-version: '1.4.2'
+
+      - name: Prepare release manifests
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          bun script/prepare-release.ts --tag "$RELEASE_TAG"
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config \
+            libasound2-dev libfontconfig-dev libfreetype-dev libssl-dev \
+            libvulkan1 libwayland-dev libx11-xcb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev
+
+      - name: Install Rust
+        if: runner.environment == 'github-hosted'
+        run: rustup show
+
+      - name: Test release dependency updates
+        run: bun test --timeout 60000 script/release.test.ts
+
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: target/release-workspace
+
+      - name: Check registry-only release dependencies
+        run: |
+          cargo check --manifest-path target/release-workspace/Cargo.toml --workspace --lib
+          cargo check --manifest-path target/release-workspace/Cargo.toml --workspace --lib --all-features
+
+      - name: Check Web backend
+        if: runner.os == 'Linux'
+        run: |
+          rustup toolchain install nightly --profile minimal --target wasm32-unknown-unknown
+          cargo +nightly check --manifest-path target/release-workspace/Cargo.toml -p gpui-fast-web --lib --target wasm32-unknown-unknown
+
+      - name: Validate package contents and release order
+        run: bun script/publish-release.ts
+
+      - name: Rehearse publication without uploading
+        run: bun script/publish-release.ts --dry-run
+
+      - name: Upload rehearsed crate archives
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-crates
+          path: target/release-workspace/target/package/tmp-crate/*.crate
+          if-no-files-found: error
+
+      - name: Upload prepared release
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-workspace
+          path: |
+            target/release-workspace/*/Cargo.toml
+            target/release-workspace/*/README.md
+            target/release-workspace/*/LICENSE
+            target/release-workspace/*/NOTICE
+            target/release-workspace/*/build.rs
+            target/release-workspace/*/src
+            target/release-workspace/*/resources
+            target/release-workspace/Cargo.toml
+            target/release-workspace/Cargo.lock
+            target/release-workspace/rust-toolchain.toml
+
+  # Not needed by `publish`: see "Runners" above.
+  validate-macos:
+    name: Validate (macos-latest)
+    runs-on: macos-latest
+    steps: *validate
+
+  publish:
+    name: Publish to crates.io
+    needs: validate
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: crates-io-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: longbridge/gpui-fast
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-workspace
+          path: target/release-workspace
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config \
+            libasound2-dev libfontconfig-dev libfreetype-dev libssl-dev \
+            libvulkan1 libwayland-dev libx11-xcb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libzstd-dev
+
+      - name: Install Rust
+        if: runner.environment == 'github-hosted'
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: target/release-workspace
+
+      - name: Publish in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: bun script/publish-release.ts --publish
