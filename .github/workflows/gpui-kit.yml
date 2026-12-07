@@ -1,4 +1,4 @@
-name: GPUI Kit crates
+name: GPUI Kit · Publish crates
 on:
   workflow_dispatch:
     inputs:

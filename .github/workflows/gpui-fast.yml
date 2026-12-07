@@ -1,4 +1,4 @@
-name: GPUI Fast crates
+name: GPUI Fast · Publish crates
 on:
   workflow_dispatch:
     inputs:

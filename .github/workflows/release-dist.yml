@@ -1,4 +1,4 @@
-name: Release build
+name: NSH · Build platform archives
 
 # One platform's build of the distribution, for `release.yml`: its `dist`
 # jobs call it on the runner it picked, and its `dist-github` jobs call it

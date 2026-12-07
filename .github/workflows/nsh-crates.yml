@@ -1,4 +1,4 @@
-name: NSH crates
+name: NSH · Publish crates
 
 on:
   workflow_dispatch:
